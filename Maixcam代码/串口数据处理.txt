@@ -1,0 +1,85 @@
+#include "stm32f10x.h"
+
+#define USART_REC_LEN  9 // 一帧数据长度
+
+uint8_t USART_RX_BUF[USART_REC_LEN]; // 接收缓冲区
+uint8_t USART_RX_CNT = 0;            // 接收计数器
+uint8_t frame_ready = 0;             // 接收完成标志位
+
+// 色块坐标变量
+uint16_t red_x = 0, red_y = 0;
+uint16_t green_x = 0, green_y = 0;
+
+// 初始化 USART1（PA9-TX，PA10-RX）
+void USART1_Init(uint32_t baudrate) {
+    GPIO_InitTypeDef GPIO_InitStructure;
+    USART_InitTypeDef USART_InitStructure;
+    NVIC_InitTypeDef NVIC_InitStructure;
+
+    // 使能时钟
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_USART1, ENABLE);
+
+    // 配置TX（PA9）
+    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_9;
+    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AF_PP;
+    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
+    GPIO_Init(GPIOA, &GPIO_InitStructure);
+
+    // 配置RX（PA10）
+    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_10;
+    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_IN_FLOATING;
+    GPIO_Init(GPIOA, &GPIO_InitStructure);
+
+    // USART 初始化
+    USART_InitStructure.USART_BaudRate = baudrate;
+    USART_InitStructure.USART_WordLength = USART_WordLength_8b;
+    USART_InitStructure.USART_StopBits = USART_StopBits_1;
+    USART_InitStructure.USART_Parity = USART_Parity_No;
+    USART_InitStructure.USART_HardwareFlowControl = USART_HardwareFlowControl_None;
+    USART_InitStructure.USART_Mode = USART_Mode_Rx | USART_Mode_Tx;
+    USART_Init(USART1, &USART_InitStructure);
+
+    // 使能接收中断
+    USART_ITConfig(USART1, USART_IT_RXNE, ENABLE);
+
+    // 中断优先级设置
+    NVIC_InitStructure.NVIC_IRQChannel = USART1_IRQn;
+    NVIC_InitStructure.NVIC_IRQChannelPreemptionPriority = 2;
+    NVIC_InitStructure.NVIC_IRQChannelSubPriority = 3;
+    NVIC_InitStructure.NVIC_IRQChannelCmd = ENABLE;
+    NVIC_Init(&NVIC_InitStructure);
+
+    USART_Cmd(USART1, ENABLE);
+}
+
+// USART1中断服务函数
+void USART1_IRQHandler(void) {
+    if (USART_GetITStatus(USART1, USART_IT_RXNE) != RESET) {
+        uint8_t data = USART_ReceiveData(USART1);
+
+        // 帧头校验：0xAA开头
+        if (USART_RX_CNT == 0 && data != 0xAA) {
+            return; // 丢弃非帧头数据
+        }
+
+        USART_RX_BUF[USART_RX_CNT++] = data;
+
+        if (USART_RX_CNT >= USART_REC_LEN) {
+            USART_RX_CNT = 0;
+            frame_ready = 1; // 一帧接收完成
+        }
+    }
+}
+
+// 处理接收到的一帧数据
+void Process_Frame(void) {
+    if (!frame_ready) return;
+    frame_ready = 0;
+
+    red_x = (USART_RX_BUF[1] << 8) | USART_RX_BUF[2];
+    red_y = (USART_RX_BUF[3] << 8) | USART_RX_BUF[4];
+    green_x = (USART_RX_BUF[5] << 8) | USART_RX_BUF[6];
+    green_y = (USART_RX_BUF[7] << 8) | USART_RX_BUF[8];
+
+    // 可根据需要使用 red_x, red_y, green_x, green_y
+}

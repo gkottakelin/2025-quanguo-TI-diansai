@@ -1,0 +1,8 @@
+id: rectangle_track
+name: lab可调矩形追踪
+version: 2.1.2
+author: zyccmyk
+icon: ''
+desc: 可以调节lab阈值的矩形追踪
+files:
+  - Yolo矩形追踪.py
